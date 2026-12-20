@@ -56,7 +56,9 @@ def to_jsonfg_collection(cm):
         feature["id"] = coid
         feature["featureType"] = co.type
         feature["time"] = {"date": feature_time} if feature_time is not None else None
-        feature["properties"] = co.attributes
+        # Copy the attributes so modifying the JSON-FG output (for example
+        # during JSON serialisation/post-processing) cannot mutate the input model.
+        feature["properties"] = deepcopy(co.attributes)
         convert_boundaries(cm, co, feature, geomdim)
         collection["features"].append(feature)
 
