@@ -81,37 +81,49 @@ def convert_boundaries(cm, co, feature, geomdim):
         the citymodel.
     :type geomdim: set
     """
+    if not co.geometry:
+        return
     max_lod = max(g.lod for g in co.geometry)
-    for geom in co.geometry:
+    for source_geom in co.geometry:
+        # Reprojecting changes the boundaries, so work on a copy to keep the
+        # input city model untouched.
+        geom = deepcopy(source_geom)
         if geom.lod < "0.2":
-            crs_to = CRS("OGC:CRS84")
-            boundaries_crs84 = geom.reproject(cm.get_epsg(), crs_to=crs_to)
-            geom.boundaries = boundaries_crs84
-            coordinates = geometry_to_coordinates(geom)
-            feature["geometry"] = {"coordinates": coordinates}
             if geom.type == "MultiSurface":
-                feature["geometry"]["type"] = "MultiPolygon"
-                geomdim.add(2)
+                geometry_type = "MultiPolygon"
+                dimension = 2
             elif geom.type == "MultiPoint":
-                feature["geometry"]["type"] = "MultiPoint"
-                geomdim.add(0)
+                geometry_type = "MultiPoint"
+                dimension = 0
             elif geom.type == "MultiLineString":
-                feature["geometry"]["type"] = "MultiLineString"
-                geomdim.add(1)
+                geometry_type = "MultiLineString"
+                dimension = 1
             else:
                 echo(
                     f"Invalid CityJSON Geometry type {geom.type} for converting to JSON-FG 'geometry', skipping geometry.")
+                continue
+            crs_to = CRS("OGC:CRS84")
+            boundaries_crs84 = geom.reproject(cm.get_epsg(), crs_to=crs_to)
+            geom.boundaries = boundaries_crs84
+            feature["geometry"] = {
+                "type": geometry_type,
+                "coordinates": geometry_to_coordinates(geom),
+            }
+            geomdim.add(dimension)
         # We only convert the highest LoD to "place"
         elif geom.lod == max_lod:
-            coordinates = geometry_to_coordinates(geom)
-            feature["place"] = {"coordinates": coordinates}
-            geomdim.add(3)
             if geom.type == "Solid":
-                feature["place"]["type"] = "Polyhedron"
+                place_type = "Polyhedron"
             elif geom.type == "MultiSurface":
-                feature["place"]["type"] = "MultiPolygon"
+                place_type = "MultiPolygon"
             else:
                 echo(f"CityJSON Geometry type {geom.type} is not supported for converting to JSON-FG 'place', skipping geometry.")
+                continue
+            feature["place"] = {
+                "type": place_type,
+                "coordinates": geometry_to_coordinates(geom),
+            }
+            geomdim.add(3)
 
 
 def geometry_to_coordinates(geometry: cjio.models.Geometry) -> list:
