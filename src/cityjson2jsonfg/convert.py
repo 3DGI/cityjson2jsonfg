@@ -67,6 +67,13 @@ def to_jsonfg_collection(cm):
     return collection
 
 
+def _lod_as_float(lod):
+    try:
+        return float(lod)
+    except (TypeError, ValueError):
+        return None
+
+
 def convert_boundaries(cm, co, feature, geomdim):
     """Convert a CityObject's Geometry to the feature geometry/place.
 
@@ -81,9 +88,11 @@ def convert_boundaries(cm, co, feature, geomdim):
         the citymodel.
     :type geomdim: set
     """
-    max_lod = max(g.lod for g in co.geometry)
+    lods = (_lod_as_float(g.lod) for g in co.geometry)
+    max_lod = max((lod for lod in lods if lod is not None), default=None)
     for geom in co.geometry:
-        if geom.lod < "0.2":
+        lod = _lod_as_float(geom.lod)
+        if lod is not None and lod < 0.2:
             crs_to = CRS("OGC:CRS84")
             boundaries_crs84 = geom.reproject(cm.get_epsg(), crs_to=crs_to)
             geom.boundaries = boundaries_crs84
@@ -102,7 +111,7 @@ def convert_boundaries(cm, co, feature, geomdim):
                 echo(
                     f"Invalid CityJSON Geometry type {geom.type} for converting to JSON-FG 'geometry', skipping geometry.")
         # We only convert the highest LoD to "place"
-        elif geom.lod == max_lod:
+        elif lod is not None and lod == max_lod:
             coordinates = geometry_to_coordinates(geom)
             feature["place"] = {"coordinates": coordinates}
             geomdim.add(3)
